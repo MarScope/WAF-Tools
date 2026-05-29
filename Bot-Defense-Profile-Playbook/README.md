@@ -36,11 +36,16 @@ No Python SDK dependencies — the playbook uses only `ansible.builtin.uri`.
 
 ## Usage
 
+Run from inside the playbook folder, the same way as `install_awaf_policy.yml`:
+
 ```bash
+cd /Users/c.marshall/ansible-f5/Bot-Defense-Profile-Playbook
+source /Users/c.marshall/ansible-f5/.venv/bin/activate   # same venv used for the WAF playbook
+
 ansible-playbook apply_bot_defense_rest.yml \
-  -e bigip_host=botpot.example.com \
+  -e bigip_host=botpot.protea.dev \
   -e bigip_user=admin \
-  -e bigip_password='REDACTED' \
+  -e bigip_password='YourPassword' \
   -e @vars/bot_defense_vars.yml
 ```
 
@@ -48,12 +53,16 @@ Attach to a virtual server in the same run:
 
 ```bash
 ansible-playbook apply_bot_defense_rest.yml \
-  -e @vars/bot_defense_vars.yml \
-  -e bigip_host=botpot.example.com \
+  -e bigip_host=botpot.protea.dev \
   -e bigip_user=admin \
-  -e bigip_password='REDACTED' \
-  -e virtual_server_name=vs_WS1_https
+  -e bigip_password='YourPassword' \
+  -e virtual_server=vs_WS1_https \
+  -e @vars/bot_defense_vars.yml
 ```
+
+> Note: extra-var name is `virtual_server` (same as the WAF playbook). The
+> `vars/bot_defense_vars.yml` file's `virtual_server_name` key is also
+> honored as a fallback if you prefer to keep it in vars.
 
 ### Recommended: use ansible-vault
 
@@ -64,7 +73,7 @@ ansible-vault create vars/credentials.yml
 ansible-playbook apply_bot_defense_rest.yml \
   -e @vars/credentials.yml \
   -e @vars/bot_defense_vars.yml \
-  -e bigip_host=botpot.example.com \
+  -e bigip_host=botpot.protea.dev \
   -e bigip_user=admin \
   --ask-vault-pass
 ```
