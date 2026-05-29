@@ -1,0 +1,37 @@
+{
+  "policy": {
+    "name": "example-generic-waf-policy",
+    "description": "Generic AWAF policy skeleton for testing the WAF-Policy-Import-Playbook. Not for production use.",
+    "template": { "name": "POLICY_TEMPLATE_FUNDAMENTAL" },
+    "applicationLanguage": "utf-8",
+    "enforcementMode": "transparent",
+    "caseInsensitive": false,
+    "general": {
+      "trustXff": false,
+      "enforcementReadinessPeriod": 7
+    },
+    "blocking-settings": {
+      "violations": [
+        { "name": "VIOL_ATTACK_SIGNATURE", "alarm": true, "block": false },
+        { "name": "VIOL_EVASION", "alarm": true, "block": false },
+        { "name": "VIOL_HTTP_PROTOCOL", "alarm": true, "block": false }
+      ]
+    },
+    "attack-signature-sets": [
+      { "name": "Generic Detection Signatures" }
+    ],
+    "signature-settings": {
+      "signatureStaging": true,
+      "minimumAccuracyForAutoAddedSignatures": "low"
+    },
+    "policy-builder": {
+      "learnOnlyFromNonBotTraffic": true
+    },
+    "response-pages": [
+      {
+        "responsePageType": "default",
+        "responseActionType": "default"
+      }
+    ]
+  }
+}

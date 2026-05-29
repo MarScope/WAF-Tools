@@ -1,0 +1,94 @@
+---
+# install_awaf_policy.yml
+# Import an AWAF (ASM) policy from a JSON export, optionally attach it to a virtual server.
+#
+# Required extra vars:
+#   bigip_host       - BIG-IP management IP / FQDN
+#   bigip_user       - BIG-IP admin user
+#   bigip_password   - BIG-IP admin password
+#   policy_name      - Name to assign the imported policy on the BIG-IP
+#   policy_file      - Path on the Ansible controller to the policy JSON export
+#
+# Optional extra vars:
+#   virtual_server   - Name of the LTM virtual to attach the policy to (omit to skip attach)
+#   partition        - Partition for the policy / virtual (default: Common)
+#   validate_certs   - Whether to validate the BIG-IP TLS cert (default: false)
+
+- name: Install AWAF policy on BIG-IP from JSON export
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  collections:
+    - f5networks.f5_modules
+
+  vars:
+    # Internal names differ from the extra-var names to avoid self-referential templating.
+    policy_partition: "{{ partition | default('Common') }}"
+    policy_validate_certs: "{{ validate_certs | default(false) }}"
+    provider:
+      server: "{{ bigip_host }}"
+      user: "{{ bigip_user }}"
+      password: "{{ bigip_password }}"
+      validate_certs: "{{ policy_validate_certs }}"
+      server_port: 443
+      transport: rest
+
+  tasks:
+    - name: Assert required variables are defined
+      ansible.builtin.assert:
+        that:
+          - bigip_host    is defined and bigip_host    | length > 0
+          - bigip_user    is defined and bigip_user    | length > 0
+          - bigip_password is defined and bigip_password | length > 0
+          - policy_name   is defined and policy_name   | length > 0
+          - policy_file   is defined and policy_file   | length > 0
+        fail_msg: "bigip_host, bigip_user, bigip_password, policy_name and policy_file must all be provided as extra vars."
+
+    - name: Verify the policy JSON export exists on the controller
+      ansible.builtin.stat:
+        path: "{{ policy_file }}"
+      register: policy_stat
+
+    - name: Fail if the policy file is missing
+      ansible.builtin.fail:
+        msg: "Policy file '{{ policy_file }}' was not found on the Ansible controller."
+      when: not policy_stat.stat.exists
+
+    - name: Import AWAF policy from JSON export
+      bigip_asm_policy_import:
+        name: "{{ policy_name }}"
+        source: "{{ policy_file }}"
+        force: true
+        partition: "{{ policy_partition }}"
+        provider: "{{ provider }}"
+      register: import_result
+
+    - name: Activate (apply) the imported AWAF policy
+      bigip_asm_policy_manage:
+        name: "{{ policy_name }}"
+        state: present
+        active: true
+        partition: "{{ policy_partition }}"
+        provider: "{{ provider }}"
+
+    - name: Attach AWAF policy to virtual server (optional)
+      bigip_virtual_server:
+        name: "{{ virtual_server }}"
+        partition: "{{ policy_partition }}"
+        policies:
+          - "{{ policy_name }}"
+        state: present
+        provider: "{{ provider }}"
+      when:
+        - virtual_server is defined
+        - virtual_server | length > 0
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg: >
+          AWAF policy '{{ policy_name }}' imported from '{{ policy_file }}' and activated
+          {% if virtual_server is defined and virtual_server | length > 0 %}
+          and attached to virtual server '{{ virtual_server }}'.
+          {% else %}
+          (no virtual server attachment requested).
+          {% endif %}
