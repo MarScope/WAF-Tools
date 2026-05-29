@@ -36,8 +36,9 @@ bot_profile_body:
   singlePageApplication: "disabled"
   browserMitigationAction: "block"
 
+  # Custom blocking page (type=custom required to send a custom body)
   blockingPage:
-    type: "default"
+    type: "custom"
     statusCode: 200
     headers: "Cache-Control: no-cache\nPragma: no-cache"
     body: |
@@ -48,8 +49,9 @@ bot_profile_body:
         <a href='javascript:history.back();'>[Go Back]</a></body>
       </html>
 
+  # Custom honeypot page (type=custom required to send a custom body)
   honeypotPage:
-    type: "default"
+    type: "custom"
     statusCode: 200
     headers: "Cache-Control: no-cache\nPragma: no-cache"
     body: |
@@ -58,16 +60,17 @@ bot_profile_body:
         <body>The requested URL was rejected. Please consult with your administrator.</body>
       </html>
 
+  # Custom captcha responses (type=custom required to send a custom body)
   captchaResponse:
     first:
-      type: "default"
+      type: "custom"
       body: |
         This question is for testing whether you are a human visitor
         and to prevent automated spam submission.
         <br>%captcha%<br>
         <input type="submit" value="Submit"/>
     failure:
-      type: "default"
+      type: "custom"
       body: |
         Your support ID is: %CAPTCHA_SUPPORT_ID%
 
