@@ -60,19 +60,40 @@ bot_profile_body:
         <body>The requested URL was rejected. Please consult with your administrator.</body>
       </html>
 
-  # Custom captcha responses (type=custom required to send a custom body)
+  # Custom captcha responses (type=custom requires bodies to contain
+  # the BIG-IP-substituted tokens: %image%, %change%, %solution%, %submit%, %support_id%)
   captchaResponse:
     first:
       type: "custom"
       body: |
-        This question is for testing whether you are a human visitor
-        and to prevent automated spam submission.
-        <br>%captcha%<br>
-        <input type="submit" value="Submit"/>
+        <html>
+          <head>
+            <title>Verification Required</title>
+            <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+          </head>
+          <body>
+            <h2>Verification</h2>
+            <p>This question is for testing whether you are a human visitor
+               and to prevent automated spam submission.</p>
+            <p>%image%</p>
+            <p><a href="%change%">Change Image</a></p>
+            <form method="post" action="%solution%">
+              <input type="text" name="captcha_response" autocomplete="off" />
+              %submit%
+            </form>
+            <p>Your support ID is: %support_id%</p>
+          </body>
+        </html>
     failure:
       type: "custom"
       body: |
-        Your support ID is: %CAPTCHA_SUPPORT_ID%
+        <html>
+          <head><title>Verification Failed</title></head>
+          <body>
+            <p>The verification did not succeed. Please try again.</p>
+            <p>Your support ID is: %support_id%</p>
+          </body>
+        </html>
 
   mobileDetection:
     allowAndroidRootedDevice: "disabled"
