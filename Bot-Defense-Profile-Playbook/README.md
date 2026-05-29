@@ -26,7 +26,7 @@ gives us both fidelity and clean PATCH-based reapply.
 
 ## Prerequisites
 
-- Ansible 2.14+ on a control host (Linux, macOS, or WSL2)
+- Ansible installed (same environment that runs the sibling WAF playbook)
 - Network reachability to BIG-IP management interface (TCP 443)
 - BIG-IP account with `admin` or equivalent role
 - ASM (AWAF) provisioned on the target BIG-IP
@@ -36,11 +36,10 @@ No Python SDK dependencies — the playbook uses only `ansible.builtin.uri`.
 
 ## Usage
 
-Run from inside the playbook folder, the same way as `install_awaf_policy.yml`:
+Run it the same way as `install_awaf_policy.yml`:
 
 ```bash
 cd /Users/c.marshall/ansible-f5/Bot-Defense-Profile-Playbook
-source /Users/c.marshall/ansible-f5/.venv/bin/activate   # same venv used for the WAF playbook
 
 ansible-playbook apply_bot_defense_rest.yml \
   -e bigip_host=botpot.protea.dev \
@@ -59,10 +58,6 @@ ansible-playbook apply_bot_defense_rest.yml \
   -e virtual_server=vs_WS1_https \
   -e @vars/bot_defense_vars.yml
 ```
-
-> Note: extra-var name is `virtual_server` (same as the WAF playbook). The
-> `vars/bot_defense_vars.yml` file's `virtual_server_name` key is also
-> honored as a fallback if you prefer to keep it in vars.
 
 ### Recommended: use ansible-vault
 
