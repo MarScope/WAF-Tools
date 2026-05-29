@@ -1,0 +1,219 @@
+---
+# Apply F5 BIG-IP AWAF Bot Defense profile via iControl REST API.
+# Reference: F5 K63394784 - Managing ASM Bot Defense profile using REST API
+#
+# Usage:
+#   ansible-playbook apply_bot_defense_rest.yml \
+#     -e bigip_host=botpot.example.com \
+#     -e bigip_user=admin \
+#     -e bigip_password=<password> \
+#     -e @vars/bot_defense_vars.yml
+#
+#   Optional: -e virtual_server_name=vs_WS1_https
+#
+# Recommended: use ansible-vault for credentials rather than -e on CLI.
+
+- name: Configure BIG-IP Bot Defense profile via iControl REST
+  hosts: localhost
+  gather_facts: false
+  connection: local
+
+  vars:
+    bigip_host: "{{ bigip_host | mandatory }}"
+    bigip_user: "{{ bigip_user | mandatory }}"
+    bigip_password: "{{ bigip_password | mandatory }}"
+    bigip_validate_certs: false
+    bigip_base_url: "https://{{ bigip_host }}/mgmt"
+    bot_profile_path: "~{{ bot_profile_partition }}~{{ bot_profile_name }}"
+
+  tasks:
+
+    - name: Obtain iControl REST authentication token
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/shared/authn/login"
+        method: POST
+        body_format: json
+        body:
+          username: "{{ bigip_user }}"
+          password: "{{ bigip_password }}"
+          loginProviderName: "tmos"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      register: auth_result
+      no_log: true
+
+    - name: Set token fact
+      ansible.builtin.set_fact:
+        bigip_token: "{{ auth_result.json.token.token }}"
+      no_log: true
+
+    - name: Check if Bot Defense profile already exists
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/profile/{{ bot_profile_path }}"
+        method: GET
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: [200, 404]
+      register: profile_check
+
+    - name: Create Bot Defense profile (POST) if missing
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/profile"
+        method: POST
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body: "{{ bot_profile_body }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      when: profile_check.status == 404
+
+    - name: Update Bot Defense profile (PATCH) if exists
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/profile/{{ bot_profile_path }}"
+        method: PATCH
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body: "{{ bot_profile_body }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      when: profile_check.status == 200
+
+    # -------- Class overrides sub-collection --------
+    - name: Get existing class-overrides
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/profile/{{ bot_profile_path }}/class-overrides"
+        method: GET
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      register: class_overrides_existing
+
+    - name: Apply class-overrides (POST new, PATCH existing)
+      ansible.builtin.uri:
+        url: >-
+          {{ bigip_base_url }}/tm/security/bot-defense/profile/{{ bot_profile_path }}/class-overrides{{
+            ('/~' + item.partition + '~' + (item.name | regex_replace(' ', '%20')))
+            if (class_overrides_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
+            else ''
+          }}
+        method: >-
+          {{ 'PATCH'
+             if (class_overrides_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
+             else 'POST' }}
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body: "{{ item }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      loop: "{{ bot_class_overrides }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    # -------- Whitelist sub-collection --------
+    - name: Get existing whitelist entries
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/profile/{{ bot_profile_path }}/whitelist"
+        method: GET
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      register: whitelist_existing
+
+    - name: Apply whitelist entries (POST new, PATCH existing)
+      ansible.builtin.uri:
+        url: >-
+          {{ bigip_base_url }}/tm/security/bot-defense/profile/{{ bot_profile_path }}/whitelist{{
+            ('/' + item.name)
+            if (whitelist_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
+            else ''
+          }}
+        method: >-
+          {{ 'PATCH'
+             if (whitelist_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
+             else 'POST' }}
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body: "{{ item }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      loop: "{{ bot_whitelist }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    # -------- ASM <-> Bot Defense binding --------
+    - name: Check ASM-profile binding
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/asm-profile/~{{ asm_profile_binding_partition }}~{{ asm_profile_binding_name }}"
+        method: GET
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: [200, 404]
+      register: asm_binding_check
+
+    - name: Create ASM-profile binding if missing
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/security/bot-defense/asm-profile"
+        method: POST
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body:
+          name: "{{ asm_profile_binding_name }}"
+          partition: "{{ asm_profile_binding_partition }}"
+          appService: "none"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+      when: asm_binding_check.status == 404
+
+    # -------- Optional: Attach to virtual server --------
+    - name: Attach Bot Defense profile to virtual server (optional)
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/ltm/virtual/~{{ virtual_server_partition }}~{{ virtual_server_name }}/profiles"
+        method: POST
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body:
+          name: "{{ bot_profile_name }}"
+          partition: "{{ bot_profile_partition }}"
+          context: "all"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: [200, 409]    # 409 if already attached
+      when: virtual_server_name | length > 0
+
+    - name: Save running configuration
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/tm/sys/config"
+        method: POST
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body:
+          command: "save"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: 200
+
+    - name: Revoke auth token
+      ansible.builtin.uri:
+        url: "{{ bigip_base_url }}/shared/authz/tokens/{{ bigip_token }}"
+        method: DELETE
+        headers:
+          X-F5-Auth-Token: "{{ bigip_token }}"
+        validate_certs: "{{ bigip_validate_certs }}"
+        status_code: [200, 204, 404]
+      when: bigip_token is defined
