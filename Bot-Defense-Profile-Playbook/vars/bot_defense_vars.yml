@@ -1,0 +1,117 @@
+---
+# Bot Defense Profile - source of truth (camelCase REST keys)
+# Maps to: /mgmt/tm/security/bot-defense/profile/<partition>/<name>
+
+bot_profile_partition: "Common"
+bot_profile_name: "WS1-Bot_Generate-Before_Access"
+
+# ASM <-> Bot Defense binding
+# tmsh: security bot-defense asm-profile /Common/ASM_WS1-Access_Pol
+asm_profile_binding_name: "ASM_WS1-Access_Pol"
+asm_profile_binding_partition: "Common"
+
+# Optional: attach this bot-defense profile to a virtual server
+# Leave virtual_server_name empty ("") to skip attachment
+virtual_server_name: ""
+virtual_server_partition: "Common"
+
+# -----------------------------
+# Profile-level settings
+# -----------------------------
+bot_profile_body:
+  name: "{{ bot_profile_name }}"
+  partition: "{{ bot_profile_partition }}"
+  defaultsFrom: "/Common/bot-defense"
+  template: "balanced"
+  enforcementMode: "transparent"
+  enforcementReadinessPeriod: 7
+  gracePeriod: 300
+  deviceidMode: "generate-before-access"
+  allowBrowserAccess: "enabled"
+  apiAccessStrictMitigation: "enabled"
+  dosAttackStrictMitigation: "enabled"
+  crossDomainRequests: "allow-all"
+  performChallengeInTransparent: "enabled"
+  signatureStagingUponUpdate: "disabled"
+  singlePageApplication: "disabled"
+  browserMitigationAction: "block"
+
+  blockingPage:
+    type: "default"
+    statusCode: 200
+    headers: "Cache-Control: no-cache\nPragma: no-cache"
+    body: |
+      <html>
+        <head><title>Request Rejected</title></head>
+        <body>The requested URL was rejected. Please consult with your administrator.<br><br>
+        Your support ID is: &lt;%TS.request.ID()%&gt;<br><br>
+        <a href='javascript:history.back();'>[Go Back]</a></body>
+      </html>
+
+  honeypotPage:
+    type: "default"
+    statusCode: 200
+    headers: "Cache-Control: no-cache\nPragma: no-cache"
+    body: |
+      <html>
+        <head><title>Request Rejected</title></head>
+        <body>The requested URL was rejected. Please consult with your administrator.</body>
+      </html>
+
+  captchaResponse:
+    first:
+      type: "default"
+      body: |
+        This question is for testing whether you are a human visitor
+        and to prevent automated spam submission.
+        <br>%captcha%<br>
+        <input type="submit" value="Submit"/>
+    failure:
+      type: "default"
+      body: |
+        Your support ID is: %CAPTCHA_SUPPORT_ID%
+
+  mobileDetection:
+    allowAndroidRootedDevice: "disabled"
+    allowAnyAndroidPackage: "enabled"
+    allowAnyIosPackage: "enabled"
+    allowEmulators: "disabled"
+    allowJailbrokenDevices: "disabled"
+    blockDebuggerEnabledDevice: "enabled"
+    clientSideChallengeMode: "pass"
+
+# -----------------------------
+# Class overrides (sub-collection)
+# Endpoint: .../profile/<part>/<name>/class-overrides
+# -----------------------------
+bot_class_overrides:
+  - name: "Malicious Bot"
+    partition: "Common"
+    mitigation:
+      action: "block"
+  - name: "Suspicious Browser"
+    partition: "Common"
+    mitigation:
+      action: "alarm"
+  - name: "Browser"
+    partition: "Common"
+    verification:
+      action: "browser-verify-after-access-detection"
+
+# -----------------------------
+# Whitelist entries (sub-collection)
+# Endpoint: .../profile/<part>/<name>/whitelist
+# -----------------------------
+bot_whitelist:
+  - name: "favicon_1"
+    matchOrder: 1
+    sourceAddress: "::/32"
+    url: "/favicon.ico"
+  - name: "apple_touch_1"
+    matchOrder: 2
+    sourceAddress: "::/32"
+    url: "/apple-touch-icon*.png"
+  - name: "whitelist_item_59324"
+    matchOrder: 3
+    sourceAddress: "::/32"
+    url: "/ws1notifications/api/v1/notifications/realtime/*"
