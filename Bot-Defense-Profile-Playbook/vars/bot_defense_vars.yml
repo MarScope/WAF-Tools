@@ -10,10 +10,11 @@
 bot_profile_partition: "Common"
 bot_profile_name: "WS1-Bot_Generate-Before_Access"
 
-# ASM <-> Bot Defense binding
-# tmsh: security bot-defense asm-profile /Common/ASM_WS1-Access_Pol
-asm_profile_binding_name: "ASM_WS1-Access_Pol"
-asm_profile_binding_partition: "Common"
+# ASM <-> Bot Defense binding is NOT managed by this playbook.
+# The /mgmt/tm/security/bot-defense/asm-profile REST collection is not
+# available on all TMOS versions (some return apiError 26214401
+# "asm-profile unexpected argument"). Configure the binding manually via
+# TMUI or: tmsh security bot-defense asm-profile /Common/<asm_policy_name>
 
 # Optional: attach this bot-defense profile to a virtual server
 # Leave virtual_server_name empty ("") to skip attachment
@@ -40,7 +41,6 @@ bot_profile_body:
   signatureStagingUponUpdate: "disabled"
   singlePageApplication: "disabled"
   browserMitigationAction: "block"
-
   mobileDetection:
     allowAndroidRootedDevice: "disabled"
     allowAnyAndroidPackage: "enabled"
