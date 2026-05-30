@@ -1,28 +1,20 @@
 # Bot Defense Profile Playbook
 
-Ansible playbook that applies a complete F5 BIG-IP AWAF **Bot Defense profile**
-to a target BIG-IP using the iControl REST API. Covers the main profile,
-class-overrides, whitelist entries, ASM <-> Bot Defense binding, and optional
-virtual server attachment.
+Ansible playbook that applies a complete F5 BIG-IP AWAF **Bot Defense profile** to a target BIG-IP using the iControl REST API. Covers the main profile, class-overrides, whitelist entries, and optional virtual server attachment.
 
 > **Reference:** F5 K63394784 — *Managing ASM Bot Defense profile using REST API*
 > <https://my.f5.com/manage/s/article/K63394784>
 
 ## Why REST (not AS3 or tmsh)?
 
-The iControl REST API exposes every field in this configuration with full
-fidelity. AS3's `Bot_Defense_Profile` class supports most settings but does
-**not** expose custom `blocking-page` HTML, `captcha-response` text,
-`honeypot-page` HTML, per-entry `whitelist` source-address / match-order, or
-several mobile-detection toggles. `tmsh` is faithful but not idempotent. REST
-gives us both fidelity and clean PATCH-based reapply.
+The iControl REST API exposes every field in this configuration with full fidelity. AS3's `Bot_Defense_Profile` class supports most settings but does **not** expose custom `blocking-page` HTML, `captcha-response` text, `honeypot-page` HTML, per-entry `whitelist` source-address / match-order, or several mobile-detection toggles. `tmsh` is faithful but not idempotent. REST gives us both fidelity and clean PATCH-based reapply.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `apply_bot_defense_rest.yml` | Main playbook (auth → profile → sub-collections → ASM binding → VS attach → save) |
-| `vars/bot_defense_vars.yml` | Source of truth: every profile field in REST camelCase |
+| `apply_bot_defense_rest.yml` | Main playbook (auth → profile → sub-collections → VS attach → save) |
+| `vars/bot_defense_vars.yml`  | Source of truth: every profile field in REST camelCase |
 
 ## Prerequisites
 
@@ -75,9 +67,7 @@ ansible-playbook apply_bot_defense_rest.yml \
 
 ## Customizing the profile
 
-All field values live in `vars/bot_defense_vars.yml`. Edit there, not in the
-playbook. Keys map 1:1 to iControl REST JSON (camelCase) — see K63394784 for
-the full key list returned by:
+All field values live in `vars/bot_defense_vars.yml`. Edit there, not in the playbook. Keys map 1:1 to iControl REST JSON (camelCase) — see K63394784 for the full key list returned by:
 
 ```
 GET /mgmt/tm/security/bot-defense/profile/~Common~bot-defense
@@ -106,31 +96,19 @@ bot_class_overrides:
 ## Idempotency
 
 - Main profile: GET first, then POST if absent, PATCH if present.
-- Sub-collections: per-item GET-then-POST-or-PATCH loop. Items removed from
-  the vars file are **not** deleted from BIG-IP automatically — remove them
-  manually via TMUI or extend the playbook with a DELETE pass if desired.
-- ASM binding: GET first, POST if absent. Idempotent.
-- VS attachment: POST returns 409 if already attached — the playbook
-  treats 409 as success.
+- Sub-collections: per-item GET-then-POST-or-PATCH loop. Items removed from the vars file are **not** deleted from BIG-IP automatically — remove them manually via TMUI or extend the playbook with a DELETE pass if desired.
+- VS attachment: POST returns 409 if already attached — the playbook treats 409 as success.
 
 ## References
 
-- K63394784 — Managing ASM Bot Defense profile using REST API:
-  <https://my.f5.com/manage/s/article/K63394784>
-- iControl REST User Guide:
-  <https://clouddocs.f5.com/api/icontrol-rest/>
-- F5 Ansible Collection (used in sibling playbook):
-  <https://clouddocs.f5.com/products/orchestration/ansible/devel/>
-- ansible-vault docs:
-  <https://docs.ansible.com/ansible/latest/vault_guide/index.html>
+- K63394784 — Managing ASM Bot Defense profile using REST API: <https://my.f5.com/manage/s/article/K63394784>
+- iControl REST User Guide: <https://clouddocs.f5.com/api/icontrol-rest/>
+- F5 Ansible Collection (used in sibling playbook): <https://clouddocs.f5.com/products/orchestration/ansible/devel/>
+- ansible-vault docs: <https://docs.ansible.com/ansible/latest/vault_guide/index.html>
 
 ## Caveats
 
-- The `defaults-from /Common/bot-defense` parent must exist on the target
-  BIG-IP (default factory object).
-- The ASM access policy referenced by `asm_profile_binding_name` must
-  already exist; this playbook creates the *binding*, not the access policy.
-- Captcha/blocking/honeypot page HTML in `vars/bot_defense_vars.yml` is a
-  starting point. Customize for your branding.
-- Sub-collection updates may require a `tmsh load sys config` if you also
-  edit the config file directly — avoid mixing edit methods.
+- The `defaults-from /Common/bot-defense` parent must exist on the target BIG-IP (default factory object).
+- **ASM <-> Bot Defense binding is not managed by this playbook.** The `/mgmt/tm/security/bot-defense/asm-profile` REST collection isn't available on all TMOS versions (returns `apiError: 26214401, asm-profile unexpected argument`). Configure the binding via TMUI or `tmsh security bot-defense asm-profile` if needed.
+- Captcha/blocking/honeypot page HTML in `vars/bot_defense_vars.yml` is a starting point. Customize for your branding.
+- Sub-collection updates may require a `tmsh load sys config` if you also edit the config file directly — avoid mixing edit methods.

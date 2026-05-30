@@ -1,19 +1,19 @@
 ---
 # apply_bot_defense_rest.yml
-# Apply an AWAF Bot Defense profile via iControl REST. Optionally bind to an
-# ASM access policy and attach the bot profile to a virtual server.
+# Apply an AWAF Bot Defense profile via iControl REST. Optionally attach the
+# bot profile to a virtual server.
 #
 # Reference: F5 K63394784 - Managing ASM Bot Defense profile using REST API
 #
 # Required extra vars:
-#   bigip_host        - BIG-IP management IP / FQDN
-#   bigip_user        - BIG-IP admin user
-#   bigip_password    - BIG-IP admin password
+#   bigip_host       - BIG-IP management IP / FQDN
+#   bigip_user       - BIG-IP admin user
+#   bigip_password   - BIG-IP admin password
 #
 # Optional extra vars (otherwise sourced from vars/bot_defense_vars.yml):
-#   partition         - Partition for the profile (default: Common)
-#   validate_certs    - Whether to validate the BIG-IP TLS cert (default: false)
-#   virtual_server    - Name of the LTM virtual to attach the bot profile to (omit to skip)
+#   partition        - Partition for the profile (default: Common)
+#   validate_certs   - Whether to validate the BIG-IP TLS cert (default: false)
+#   virtual_server   - Name of the LTM virtual to attach the bot profile to (omit to skip)
 
 - name: Apply AWAF Bot Defense profile on BIG-IP via iControl REST
   hosts: localhost
@@ -21,7 +21,6 @@
   connection: local
   collections:
     - ansible.builtin
-
   vars:
     # Internal names differ from the extra-var names to avoid self-referential templating.
     bot_partition: "{{ partition | default(bot_profile_partition | default('Common')) }}"
@@ -36,7 +35,6 @@
     # Derived REST base URL + profile path
     bigip_base: "https://{{ provider.server }}:{{ provider.server_port }}/mgmt"
     bot_profile_path: "~{{ bot_partition }}~{{ bot_profile_name }}"
-    asm_binding_path: "~{{ asm_profile_binding_partition | default(bot_partition) }}~{{ asm_profile_binding_name }}"
 
   tasks:
     - name: Assert required variables are defined
@@ -119,13 +117,14 @@
         url: >-
           {{ bigip_base }}/tm/security/bot-defense/profile/{{ bot_profile_path }}/class-overrides{{
             ('/~' + item.partition + '~' + (item.name | regex_replace(' ', '%20')))
-            if (class_overrides_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
+            if (class_overrides_existing.json['items'] | default([])
+                | selectattr('name','equalto', item.name) | list | length > 0)
             else ''
           }}
         method: >-
-          {{ 'PATCH'
-             if (class_overrides_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
-             else 'POST' }}
+          {{ 'PATCH' if (class_overrides_existing.json['items'] | default([])
+              | selectattr('name','equalto', item.name) | list | length > 0)
+              else 'POST' }}
         headers:
           X-F5-Auth-Token: "{{ bigip_token }}"
           Content-Type: "application/json"
@@ -152,13 +151,14 @@
         url: >-
           {{ bigip_base }}/tm/security/bot-defense/profile/{{ bot_profile_path }}/whitelist{{
             ('/' + item.name)
-            if (whitelist_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
+            if (whitelist_existing.json['items'] | default([])
+                | selectattr('name','equalto', item.name) | list | length > 0)
             else ''
           }}
         method: >-
-          {{ 'PATCH'
-             if (whitelist_existing.json['items'] | default([]) | selectattr('name','equalto', item.name) | list | length > 0)
-             else 'POST' }}
+          {{ 'PATCH' if (whitelist_existing.json['items'] | default([])
+              | selectattr('name','equalto', item.name) | list | length > 0)
+              else 'POST' }}
         headers:
           X-F5-Auth-Token: "{{ bigip_token }}"
           Content-Type: "application/json"
@@ -169,38 +169,6 @@
       loop: "{{ bot_whitelist }}"
       loop_control:
         label: "{{ item.name }}"
-
-    - name: Check ASM-profile binding
-      ansible.builtin.uri:
-        url: "{{ bigip_base }}/tm/security/bot-defense/asm-profile/{{ asm_binding_path }}"
-        method: GET
-        headers:
-          X-F5-Auth-Token: "{{ bigip_token }}"
-        validate_certs: "{{ provider.validate_certs }}"
-        status_code: [200, 404]
-      register: asm_binding_check
-      when:
-        - asm_profile_binding_name is defined
-        - asm_profile_binding_name | length > 0
-
-    - name: Create ASM-profile binding if missing
-      ansible.builtin.uri:
-        url: "{{ bigip_base }}/tm/security/bot-defense/asm-profile"
-        method: POST
-        headers:
-          X-F5-Auth-Token: "{{ bigip_token }}"
-          Content-Type: "application/json"
-        body_format: json
-        body:
-          name: "{{ asm_profile_binding_name }}"
-          partition: "{{ asm_profile_binding_partition | default(bot_partition) }}"
-          appService: "none"
-        validate_certs: "{{ provider.validate_certs }}"
-        status_code: 200
-      when:
-        - asm_profile_binding_name is defined
-        - asm_profile_binding_name | length > 0
-        - asm_binding_check.status | default(404) == 404
 
     - name: Attach Bot Defense profile to virtual server (optional)
       ansible.builtin.uri:
