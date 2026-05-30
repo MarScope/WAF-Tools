@@ -1,6 +1,11 @@
 ---
 # Bot Defense Profile - source of truth (camelCase REST keys)
 # Maps to: /mgmt/tm/security/bot-defense/profile/<partition>/<name>
+#
+# NOTE: This is the isolation-minimized version. blockingPage, honeypotPage,
+# and captchaResponse blocks were removed from bot_profile_body to diagnose a
+# 26214401 "incomplete command" error from BIG-IP. Re-add them one block at a
+# time once the base POST succeeds.
 
 bot_profile_partition: "Common"
 bot_profile_name: "WS1-Bot_Generate-Before_Access"
@@ -16,7 +21,7 @@ virtual_server_name: ""
 virtual_server_partition: "Common"
 
 # -----------------------------
-# Profile-level settings
+# Profile-level settings (minimal body for initial POST)
 # -----------------------------
 bot_profile_body:
   name: "{{ bot_profile_name }}"
@@ -35,65 +40,6 @@ bot_profile_body:
   signatureStagingUponUpdate: "disabled"
   singlePageApplication: "disabled"
   browserMitigationAction: "block"
-
-  # Custom blocking page (type=custom required to send a custom body)
-  blockingPage:
-    type: "custom"
-    statusCode: 200
-    headers: "Cache-Control: no-cache\nPragma: no-cache"
-    body: |
-      <html>
-        <head><title>Request Rejected</title></head>
-        <body>The requested URL was rejected. Please consult with your administrator.<br><br>
-        Your support ID is: &lt;%TS.request.ID()%&gt;<br><br>
-        <a href='javascript:history.back();'>[Go Back]</a></body>
-      </html>
-
-  # Custom honeypot page (type=custom required to send a custom body)
-  honeypotPage:
-    type: "custom"
-    statusCode: 200
-    headers: "Cache-Control: no-cache\nPragma: no-cache"
-    body: |
-      <html>
-        <head><title>Request Rejected</title></head>
-        <body>The requested URL was rejected. Please consult with your administrator.</body>
-      </html>
-
-  # Custom captcha responses (type=custom requires bodies to contain
-  # the BIG-IP-substituted tokens: %image%, %change%, %solution%, %submit%, %support_id%)
-  captchaResponse:
-    first:
-      type: "custom"
-      body: |
-        <html>
-          <head>
-            <title>Verification Required</title>
-            <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-          </head>
-          <body>
-            <h2>Verification</h2>
-            <p>This question is for testing whether you are a human visitor
-               and to prevent automated spam submission.</p>
-            <p>%image%</p>
-            <p><a href="%change%">Change Image</a></p>
-            <form method="post" action="%solution%">
-              <input type="text" name="captcha_response" autocomplete="off" />
-              %submit%
-            </form>
-            <p>Your support ID is: %support_id%</p>
-          </body>
-        </html>
-    failure:
-      type: "custom"
-      body: |
-        <html>
-          <head><title>Verification Failed</title></head>
-          <body>
-            <p>The verification did not succeed. Please try again.</p>
-            <p>Your support ID is: %support_id%</p>
-          </body>
-        </html>
 
   mobileDetection:
     allowAndroidRootedDevice: "disabled"
